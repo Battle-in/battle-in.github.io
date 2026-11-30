@@ -1,6 +1,6 @@
 # Учебные материалы: базы данных и смежные темы
 
-Набор самостоятельных HTML-страниц с заданиями для студентов. Материалы не требуют сборки: достаточно браузера. SQL-практики рассчитаны на **SQLite** (DB Browser for SQLite, `sqlite3` в терминале или любая SQL-песочница).
+Набор самостоятельных HTML-страниц с заданиями для студентов. Материалы не требуют сборки: достаточно браузера. SQL-практики рассчитаны на **SQLite** (DB Browser for SQLite, `sqlite3` в терминале или любая SQL-песочница). Завершающая практика по миграции дополнительно использует **PostgreSQL** в Docker.
 
 ## Быстрый старт
 
@@ -12,6 +12,7 @@
    ```
 
 3. Для SQL-работ выполняйте запросы в SQLite, опираясь на скрипты создания таблиц на странице.
+4. Для практики по миграции нужен ещё PostgreSQL. Его поднимают через `docker compose` по инструкции на странице (см. раздел [Практика SQLite → PostgreSQL](#практика-sqlite--postgresql)).
 
 ## Материалы
 
@@ -39,7 +40,7 @@
 6. **Итоговая интеграция** — [sql_capstone.html](./sql_capstone.html): SkillPoint — своя модель, индексы и бизнес-отчёты по заявкам отделов.
 7. **Переход на PostgreSQL** — [sql_sqlite_to_postgres.html](./sql_sqlite_to_postgres.html): перенос базы «КофеТочки» из SQLite в PostgreSQL с чисткой данных и сверкой.
 
-Порядок можно менять: страницы по `WHERE`, `GROUP BY` и подзапросам дают готовые данные для SQL; [sql_check.html](./sql_check.html) — короткая справка; capstone — без готовой схемы.
+Порядок можно менять: страницы по `WHERE`, `GROUP BY` и подзапросам дают готовые данные для SQL; [sql_check.html](./sql_check.html) — короткая справка; capstone — без готовой схемы; миграцию на PostgreSQL лучше делать последней, когда SQL в SQLite уже уверенный.
 
 ## Что внутри SQL-практик
 
@@ -49,6 +50,29 @@
 | Практика с решениями | `sql_where_distinct`, `sql_group_by`, `sql_sets_subqueries` | теория, задания, кнопки «Показать решение» |
 | Проектирование | [hr_platform_sql.html](./hr_platform_sql.html) | ТЗ без готовой ER-модели |
 | Итоговый проект | [sql_capstone.html](./sql_capstone.html) | предметная область SkillPoint, этапы проектирования, заявки R01–R21 |
+| Миграция | [sql_sqlite_to_postgres.html](./sql_sqlite_to_postgres.html) | 7 уровней + финальное задание: шпаргалка различий, аудит данных, схема, перенос, IDENTITY, переписывание запросов и Python-кода, сверка |
+
+## Практика SQLite → PostgreSQL
+
+Сюжет: приложение лояльности «КофеТочка» переезжает с файла `coffee.db` на PostgreSQL. На странице есть всё для старта: SQLite-скрипт с «наследством» и `docker-compose.yml`.
+
+Что понадобится:
+
+- `sqlite3` (или DB Browser for SQLite) — для исходной базы;
+- Docker с `docker compose` — PostgreSQL 17 и веб-интерфейс Adminer на `http://localhost:8080`;
+- Python 3 и `pip3 install "psycopg[binary]"` — для уровня 7.
+
+Короткий запуск:
+
+```bash
+mkdir coffee-migration && cd coffee-migration && mkdir migration
+# сохранить legacy_sqlite.sql и docker-compose.yml со страницы
+sqlite3 coffee.db < legacy_sqlite.sql
+docker compose up -d
+docker compose exec db psql -U coffee -d coffee
+```
+
+Что сдаёт студент: `docker-compose.yml`, `export.sql`, `migration/schema.sql`, `migration/load.sql`, `queries_pg.sql`, `migrate.py` и `MIGRATION.md` с описанием найденных проблем и принятых решений. Эталон сверки: 5 клиентов, 6 товаров, 7 заказов, 10 позиций, сумма позиций — 3230.
 
 ## Прочие задания
 
