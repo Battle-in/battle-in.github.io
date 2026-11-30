@@ -9,7 +9,12 @@ class Client:
         self.balance = balance
 
     def __str__(self):
-        return f'Клиент [имя: {self.name}, баланс: {self.balance}'
+        status = 'бохатый'
+
+        if self.balance < 100:
+            status = 'не бохатый'
+
+        return f'Клиент {status} [имя: {self.name}, баланс: {self.balance}]'
 
 if __name__ == '__main__':
     main()

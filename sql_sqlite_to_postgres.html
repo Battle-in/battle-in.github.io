@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Миграция SQLite → PostgreSQL — практика</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;600;800&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #06101c;
+      --panel: rgba(16, 30, 50, 0.88);
+      --panel-border: rgba(110, 170, 255, 0.18);
+      --text: #e8eef7;
+      --muted: #8fa2bf;
+      --pg: #5b9bff;
+      --sqlite: #7fd4ff;
+      --lime: #b8ff5c;
+      --amber: #ffc14d;
+      --red: #ff6b7a;
+      --violet: #a98bff;
+      --code-bg: #0b1522;
+      --mono: 'JetBrains Mono', Consolas, monospace;
+      --sans: 'Outfit', system-ui, sans-serif;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 15% -10%, rgba(127, 212, 255, 0.12), transparent),
+        radial-gradient(ellipse 60% 40% at 90% 5%, rgba(91, 155, 255, 0.16), transparent),
+        linear-gradient(rgba(91, 155, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(91, 155, 255, 0.03) 1px, transparent 1px);
+      background-size: auto, auto, 32px 32px, 32px 32px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .page {
+      position: relative;
+      z-index: 1;
+      max-width: 940px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    .hero {
+      text-align: center;
+      padding: 2.5rem 1rem 2rem;
+      margin-bottom: 2rem;
+    }
+
+    .hero-kicker {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--pg);
+      border: 1px solid rgba(91, 155, 255, 0.4);
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      margin-bottom: 1rem;
+      background: rgba(91, 155, 255, 0.08);
+    }
+
+    .hero h1 {
+      font-size: clamp(2rem, 5vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1.15;
+      background: linear-gradient(120deg, var(--sqlite), var(--pg) 55%, var(--violet));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      margin-bottom: 0.75rem;
+    }
+
+    .hero p {
+      color: var(--muted);
+      max-width: 40rem;
+      margin: 0 auto;
+      font-size: 1.05rem;
+    }
+
+    .xp-bar {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 1.5rem;
+    }
+
+    .xp-chip {
+      font-size: 0.8rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 8px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      color: var(--muted);
+    }
+
+    .xp-chip strong { color: var(--text); }
+
+    .glass {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 1.5rem 1.75rem;
+      margin-bottom: 1.75rem;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .glass h2 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .level-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      flex-shrink: 0;
+      background: rgba(91, 155, 255, 0.18);
+      color: var(--pg);
+    }
+
+    .level-num.boss { background: rgba(255, 107, 122, 0.18); color: var(--red); }
+
+    .glass h3 {
+      font-size: 1rem;
+      color: var(--violet);
+      margin: 1.25rem 0 0.5rem;
+    }
+
+    p { margin: 0.4rem 0; }
+
+    .toc-list {
+      list-style: none;
+      display: grid;
+      gap: 0.4rem;
+      margin-left: 0;
+    }
+
+    .toc-list a {
+      color: var(--pg);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .toc-list a:hover { text-decoration: underline; }
+
+    .task {
+      background: rgba(255, 193, 77, 0.06);
+      border: 1px solid rgba(255, 193, 77, 0.25);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+      margin: 1rem 0 0.5rem;
+    }
+
+    .task-head {
+      font-weight: 700;
+      color: var(--amber);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.5rem;
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid rgba(91, 155, 255, 0.15);
+      border-radius: 10px;
+      padding: 1rem 1.15rem;
+      overflow-x: auto;
+      margin: 0.75rem 0;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: #c5d4e8;
+    }
+
+    pre.sqlite { border-left: 3px solid var(--sqlite); }
+    pre.pg { border-left: 3px solid var(--pg); }
+    pre.shell { border-left: 3px solid var(--lime); }
+
+    .code-label {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-top: 0.75rem;
+      color: var(--muted);
+    }
+
+    .code-label.sqlite { color: var(--sqlite); }
+    .code-label.pg { color: var(--pg); }
+    .code-label.shell { color: var(--lime); }
+
+    .inline {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: rgba(91, 155, 255, 0.14);
+      color: #b9d2ff;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+    }
+
+    .hint {
+      border-left: 3px solid var(--pg);
+      padding: 0.75rem 1rem;
+      margin: 0.75rem 0;
+      background: rgba(91, 155, 255, 0.06);
+      border-radius: 0 8px 8px 0;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .hint strong { color: var(--text); }
+
+    .warn {
+      border-left-color: var(--amber);
+      background: rgba(255, 193, 77, 0.06);
+    }
+
+    .danger {
+      border-left-color: var(--red);
+      background: rgba(255, 107, 122, 0.06);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin: 0.75rem 0;
+    }
+
+    th, td {
+      border: 1px solid rgba(110, 170, 255, 0.15);
+      padding: 0.5rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: rgba(91, 155, 255, 0.12);
+      color: var(--pg);
+      font-weight: 600;
+    }
+
+    td code, th code {
+      font-family: var(--mono);
+      font-size: 0.92em;
+      color: #b9d2ff;
+    }
+
+    tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+
+    .btn {
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border: none;
+      padding: 0.55rem 1.15rem;
+      border-radius: 10px;
+      color: var(--bg);
+      background: linear-gradient(135deg, var(--sqlite), var(--pg));
+      transition: transform 0.15s, box-shadow 0.15s;
+      margin: 0.35rem 0;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 24px rgba(91, 155, 255, 0.3);
+    }
+
+    .solution {
+      display: none;
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px dashed rgba(110, 170, 255, 0.25);
+    }
+
+    .solution.open { display: block; }
+
+    .result-box {
+      background: rgba(184, 255, 92, 0.06);
+      border: 1px solid rgba(184, 255, 92, 0.2);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+      margin-top: 0.75rem;
+    }
+
+    .result-box .label {
+      font-weight: 700;
+      color: var(--lime);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+    }
+
+    ul, ol { margin: 0.5rem 0 0.5rem 1.25rem; }
+    li { margin-bottom: 0.35rem; }
+
+    .checklist { list-style: none; margin-left: 0; }
+    .checklist li::before { content: '☐ '; color: var(--lime); }
+
+    .refs a { color: var(--pg); }
+
+    .note {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 2rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <span class="hero-kicker">SQLite → PostgreSQL</span>
+      <h1>Миграция «КофеТочки»</h1>
+      <p>
+        Приложение лояльности сети кофеен выросло из одного файла <span class="inline">coffee.db</span>.
+        Пора переезжать на PostgreSQL: найти грязные данные, переписать схему, перенести строки, починить запросы и Python-код — и доказать, что ничего не потерялось.
+      </p>
+      <div class="xp-bar">
+        <span class="xp-chip"><strong>Docker</strong> · psql</span>
+        <span class="xp-chip">типы и <strong>IDENTITY</strong></span>
+        <span class="xp-chip">аудит <strong>грязных данных</strong></span>
+        <span class="xp-chip"><strong>\copy</strong> · CSV</span>
+        <span class="xp-chip">диалекты SQL</span>
+        <span class="xp-chip">Python: <strong>sqlite3 → psycopg</strong></span>
+      </div>
+    </header>
+
+    <!-- ============ 0 ============ -->
+    <section class="glass" id="setup">
+      <h2><span class="level-num">0</span> Стенд: исходная база и PostgreSQL</h2>
+      <p>Структура рабочей папки, к которой придём в конце:</p>
+      <pre class="shell"><code>coffee-migration/
+├── docker-compose.yml
+├── legacy_sqlite.sql     ← схема и данные «старого» приложения
+├── coffee.db             ← SQLite-файл (создадим из legacy_sqlite.sql)
+├── export.sql            ← выгрузка в CSV (уровень 4)
+├── migrate.py            ← перенос через Python (уровень 7)
+└── migration/            ← эта папка видна внутри контейнера PostgreSQL
+    ├── schema.sql
+    ├── load.sql
+    └── *.csv</code></pre>
+
+      <h3>Шаг 1. Исходная SQLite-база</h3>
+      <p>Сохрани скрипт как <span class="inline">legacy_sqlite.sql</span>. Он намеренно воспроизводит то, что накопилось за годы жизни приложения: внешние ключи объявлены, но не проверялись, а типы SQLite не навязывает.</p>
+      <div class="code-label sqlite">SQLite · legacy_sqlite.sql</div>
+      <pre class="sqlite"><code>-- Старое приложение работало без проверки внешних ключей
+PRAGMA foreign_keys = OFF;
+
+CREATE TABLE customers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT UNIQUE,
+    phone TEXT,
+    is_vip INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE products (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    category TEXT,
+    price REAL NOT NULL,
+    in_stock INTEGER DEFAULT 1
+);
+
+CREATE TABLE orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER REFERENCES customers(id),
+    ordered_at TEXT NOT NULL,
+    status TEXT DEFAULT 'new'
+);
+
+CREATE TABLE order_items (
+    order_id INTEGER REFERENCES orders(id),
+    product_id INTEGER REFERENCES products(id),
+    qty INTEGER NOT NULL,
+    price REAL NOT NULL,
+    PRIMARY KEY (order_id, product_id)
+);
+
+INSERT INTO customers (id, name, email, phone, is_vip, created_at) VALUES
+(1, 'Анна Петрова',  'anna@mail.ru',  '+7 900 111-22-33', 1, '2025-11-02 10:15:00'),
+(2, 'Борис Ким',     'boris@mail.ru', NULL,               0, '2025-12-14 18:40:00'),
+(3, 'Вика Лебедева', 'vika@mail.ru',  '+7 900 333-44-55', 0, '2026-01-20 09:05:00'),
+(4, 'Глеб Орлов',    NULL,            '+7 900 444-55-66', 1, '2026-02-03 12:00:00'),
+(5, 'Диана Сафина',  'diana@mail.ru', NULL,               0, '2026-02-28 16:30:00');
+
+INSERT INTO products (id, title, category, price, in_stock) VALUES
+(1, 'Капучино',       'coffee',  220,       1),
+(2, 'Латте',          'coffee',  240,       1),
+(3, 'Раф лавандовый', 'coffee',  290,       1),
+(4, 'Чизкейк',        'dessert', 310,       1),
+(5, 'Круассан',       'bakery',  150,       0),
+(6, 'Матча-латте',    'tea',     '350 руб', 1);
+
+INSERT INTO orders (id, customer_id, ordered_at, status) VALUES
+(1, 1,  '2026-03-01 08:30:00', 'done'),
+(2, 2,  '2026-03-01 09:10:00', 'done'),
+(3, 1,  '2026-03-05 14:20:00', 'done'),
+(4, 3,  '05.03.2026 15:00',    'done'),
+(5, 5,  '2026-03-10 11:45:00', 'cancelled'),
+(6, 99, '2026-03-12 10:00:00', 'new'),
+(7, 4,  '2026-04-02 08:05:00', 'new');
+
+INSERT INTO order_items (order_id, product_id, qty, price) VALUES
+(1, 1, 2, 220), (1, 4, 1, 310),
+(2, 2, 1, 240),
+(3, 3, 1, 290), (3, 5, 2, 150),
+(4, 1, 1, 220),
+(5, 6, 1, 350),
+(6, 2, 1, 240),
+(7, 4, 2, 310), (7, 1, 1, 220);</code></pre>
+      <div class="code-label shell">Терминал</div>
+      <pre class="shell"><code>sqlite3 coffee.db &lt; legacy_sqlite.sql
+sqlite3 coffee.db "SELECT COUNT(*) FROM order_items;"   # должно быть 10</code></pre>
+      <p>Можно и через DB Browser for SQLite: «Новая база данных» → вкладка «Выполнить SQL» → вставить скрипт.</p>
+
+      <h3>Шаг 2. PostgreSQL в Docker</h3>
+      <div class="code-label shell">docker-compose.yml</div>
+      <pre class="shell"><code>services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: coffee
+      POSTGRES_PASSWORD: coffee
+      POSTGRES_DB: coffee
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migration:/migration
+
+  adminer:
+    image: adminer
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:</code></pre>
+      <div class="code-label shell">Терминал</div>
+      <pre class="shell"><code>mkdir -p migration
+docker compose up -d
+docker compose exec db psql -U coffee -d coffee      # интерактивная консоль psql
+# выход из psql: \q</code></pre>
+      <p>Веб-интерфейс Adminer: <span class="inline">http://localhost:8080</span>, система <em>PostgreSQL</em>, сервер <span class="inline">db</span>, логин и пароль <span class="inline">coffee</span>.</p>
+
+      <div class="hint">
+        <strong>Полезные команды psql:</strong>
+        <span class="inline">\dt</span> — таблицы, <span class="inline">\d customers</span> — структура таблицы,
+        <span class="inline">\x</span> — вертикальный вывод, <span class="inline">\i /migration/file.sql</span> — выполнить файл.
+        Аналог <span class="inline">.tables</span> / <span class="inline">.schema</span> из sqlite3.
+      </div>
+
+      <nav style="margin-top: 1.25rem;">
+        <ul class="toc-list">
+          <li><a href="#diff">Уровень 1 — чем PostgreSQL отличается от SQLite</a></li>
+          <li><a href="#audit">Уровень 2 — аудит и чистка данных в SQLite</a></li>
+          <li><a href="#schema">Уровень 3 — схема для PostgreSQL</a></li>
+          <li><a href="#transfer">Уровень 4 — перенос данных через CSV</a></li>
+          <li><a href="#identity">Уровень 5 — счётчики id после переноса</a></li>
+          <li><a href="#queries">Уровень 6 — переписываем запросы</a></li>
+          <li><a href="#python">Уровень 7 — переписываем Python-код</a></li>
+          <li><a href="#boss">Босс-файт — сверка и чек-лист</a></li>
+        </ul>
+      </nav>
+    </section>
+
+    <!-- ============ 1 ============ -->
+    <section class="glass" id="diff">
+      <h2><span class="level-num">1</span> Шпаргалка различий</h2>
+      <p>
+        Главное отличие: SQLite — библиотека и один файл, типы в ней «рекомендации» (type affinity).
+        PostgreSQL — сервер со строгими типами, пользователями, сетевыми подключениями и проверкой всех ограничений.
+        То, что SQLite молча принимала, PostgreSQL отклонит с ошибкой. Это хорошо, но при миграции болезненно.
+      </p>
+
+      <table>
+        <tr><th>Тема</th><th>SQLite</th><th>PostgreSQL</th></tr>
+        <tr><td>Автоинкремент</td><td><code>INTEGER PRIMARY KEY AUTOINCREMENT</code></td><td><code>INTEGER GENERATED ALWAYS | BY DEFAULT AS IDENTITY</code> (устар.: <code>SERIAL</code>)</td></tr>
+        <tr><td>Логический тип</td><td>нет, хранят <code>0/1</code></td><td><code>BOOLEAN</code>: <code>true/false</code></td></tr>
+        <tr><td>Дата и время</td><td>строка <code>TEXT</code> или число</td><td><code>DATE</code>, <code>TIMESTAMP</code>, <code>TIMESTAMPTZ</code>, <code>INTERVAL</code></td></tr>
+        <tr><td>Деньги</td><td><code>REAL</code> (дробь с погрешностью)</td><td><code>NUMERIC(10,2)</code> — точно</td></tr>
+        <tr><td>Строгость типов</td><td>в <code>REAL</code> можно положить <code>'350 руб'</code></td><td>ошибка <em>invalid input syntax</em></td></tr>
+        <tr><td>Внешние ключи</td><td>проверяются только после <code>PRAGMA foreign_keys = ON</code></td><td>проверяются всегда</td></tr>
+        <tr><td>Текущее время</td><td><code>datetime('now')</code>, <code>CURRENT_TIMESTAMP</code></td><td><code>now()</code>, <code>CURRENT_TIMESTAMP</code></td></tr>
+        <tr><td>Арифметика дат</td><td><code>datetime('now', '-7 days')</code></td><td><code>now() - INTERVAL '7 days'</code></td></tr>
+        <tr><td>Формат даты</td><td><code>strftime('%Y-%m', d)</code></td><td><code>to_char(d, 'YYYY-MM')</code>, <code>date_trunc('month', d)</code>, <code>EXTRACT(YEAR FROM d)</code></td></tr>
+        <tr><td>Склейка в группе</td><td><code>GROUP_CONCAT(x, ', ')</code></td><td><code>string_agg(x, ', ')</code></td></tr>
+        <tr><td>NULL по умолчанию</td><td><code>IFNULL(a, b)</code></td><td><code>COALESCE(a, b)</code> (работает и в SQLite)</td></tr>
+        <tr><td>Регистр в LIKE</td><td>не учитывает регистр (только латиница)</td><td>учитывает; без учёта — <code>ILIKE</code></td></tr>
+        <tr><td>Кавычки</td><td><code>"текст"</code> иногда сойдёт за строку</td><td><code>'строка'</code>, <code>"имя_столбца"</code> — строго</td></tr>
+        <tr><td>Столбцы вне GROUP BY</td><td>разрешены («голые» столбцы)</td><td>ошибка, если столбец не в GROUP BY и не под агрегатом</td></tr>
+        <tr><td>Вставка или пропуск</td><td><code>INSERT OR IGNORE</code></td><td><code>INSERT … ON CONFLICT DO NOTHING</code></td></tr>
+        <tr><td>Вставка или замена</td><td><code>INSERT OR REPLACE</code></td><td><code>INSERT … ON CONFLICT (…) DO UPDATE SET …</code></td></tr>
+        <tr><td>id новой строки</td><td><code>last_insert_rowid()</code></td><td><code>INSERT … RETURNING id</code></td></tr>
+        <tr><td>Тип значения</td><td><code>typeof(x)</code></td><td><code>pg_typeof(x)</code></td></tr>
+        <tr><td>Регистр имён</td><td>не важен</td><td>имена без кавычек приводятся к нижнему регистру; <code>"Users"</code> ≠ <code>users</code></td></tr>
+        <tr><td>DDL в транзакции</td><td>частично</td><td>полностью: <code>CREATE TABLE</code> можно откатить <code>ROLLBACK</code></td></tr>
+      </table>
+
+      <div class="task">
+        <div class="task-head">Задание 1.1 — разминка</div>
+        <p>Не запуская код, предскажи: какие из этих команд PostgreSQL выполнит, а какие отклонит? Почему?</p>
+        <ol>
+          <li><span class="inline">SELECT 'abc' LIKE 'ABC';</span></li>
+          <li><span class="inline">CREATE TABLE t (n INTEGER); INSERT INTO t VALUES ('12');</span></li>
+          <li><span class="inline">INSERT INTO t VALUES ('двенадцать');</span></li>
+          <li><span class="inline">SELECT 1 WHERE true = 1;</span></li>
+          <li><span class="inline">SELECT * FROM t WHERE n = "12";</span></li>
+        </ol>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol1_1')">Расшифровка</button>
+      <div id="sol1_1" class="solution">
+        <ol>
+          <li>Выполнит, вернёт <span class="inline">false</span>: LIKE в PostgreSQL учитывает регистр. В SQLite было бы <span class="inline">1</span>.</li>
+          <li>Выполнит: строковый литерал <span class="inline">'12'</span> можно привести к INTEGER.</li>
+          <li>Ошибка <em>invalid input syntax for type integer</em>. SQLite бы молча сохранила текст.</li>
+          <li>Ошибка <em>operator does not exist: boolean = integer</em>. Пиши <span class="inline">WHERE true</span> или <span class="inline">= true</span>.</li>
+          <li>Ошибка <em>column "12" does not exist</em>: двойные кавычки в PostgreSQL обозначают имя, а не строку.</li>
+        </ol>
+        <p class="hint">Можешь проверить каждую строку в psql. Ошибочные команды ничего не ломают.</p>
+      </div>
+    </section>
+
+    <!-- ============ 2 ============ -->
+    <section class="glass" id="audit">
+      <h2><span class="level-num">2</span> Аудит и чистка данных в SQLite</h2>
+      <p>
+        Правило миграции: <strong>сначала ищем мусор в источнике</strong>, потом переносим.
+        Иначе загрузка в PostgreSQL упадёт на середине, а ты будешь гадать, какая строка виновата.
+        Все запросы уровня выполняются в <strong>SQLite</strong>.
+      </p>
+      <div class="hint warn"><strong>Перед правками сделай копию:</strong> <span class="inline">cp coffee.db coffee_backup.db</span>. Это первый пункт любого реального плана миграции.</div>
+
+      <div class="task">
+        <div class="task-head">Задание 2.1 — чужие типы</div>
+        <p>Найди товары, у которых в столбце <span class="inline">price</span> лежит не число. Подсказка: функция <span class="inline">typeof()</span>.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol2_1')">Расшифровка</button>
+      <div id="sol2_1" class="solution">
+        <div class="code-label sqlite">SQLite</div>
+        <pre class="sqlite"><code>SELECT id, title, price, typeof(price) AS t
+FROM products
+WHERE typeof(price) NOT IN ('integer', 'real');</code></pre>
+        <div class="result-box">
+          <div class="label">Результат</div>
+          <p><span class="inline">6 | Матча-латте | 350 руб | text</span>. Столбец объявлен как REAL, но SQLite не смогла превратить строку в число и сохранила её как текст.</p>
+        </div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 2.2 — даты в чужом формате</div>
+        <p>Найди заказы, у которых <span class="inline">ordered_at</span> не распознаётся как дата. Подсказка: <span class="inline">datetime('мусор')</span> возвращает <span class="inline">NULL</span>.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol2_2')">Расшифровка</button>
+      <div id="sol2_2" class="solution">
+        <div class="code-label sqlite">SQLite</div>
+        <pre class="sqlite"><code>SELECT id, ordered_at
+FROM orders
+WHERE datetime(ordered_at) IS NULL;</code></pre>
+        <div class="result-box">
+          <div class="label">Результат</div>
+          <p><span class="inline">4 | 05.03.2026 15:00</span>. Строку в формате «ДД.ММ.ГГГГ» SQLite не понимает. PostgreSQL может понять её неверно (день и месяц зависят от настройки <span class="inline">DateStyle</span>), поэтому формат лучше привести к ISO ещё до переноса.</p>
+        </div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 2.3 — «сироты»</div>
+        <p>Найди заказы, которые ссылаются на несуществующего клиента. Реши двумя способами: через <span class="inline">LEFT JOIN</span> и через <span class="inline">PRAGMA</span>.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol2_3')">Расшифровка</button>
+      <div id="sol2_3" class="solution">
+        <div class="code-label sqlite">SQLite</div>
+        <pre class="sqlite"><code>SELECT o.id, o.customer_id
+FROM orders o
+LEFT JOIN customers c ON c.id = o.customer_id
+WHERE o.customer_id IS NOT NULL
+  AND c.id IS NULL;
+
+-- встроенная проверка всех внешних ключей базы:
+PRAGMA foreign_key_check;</code></pre>
+        <div class="result-box">
+          <div class="label">Результат</div>
+          <p>Заказ <strong>6</strong> ссылается на клиента <strong>99</strong>, которого нет. PostgreSQL такую строку не примет: <em>violates foreign key constraint</em>.</p>
+        </div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 2.4 — чистка</div>
+        <p>Исправь три найденные проблемы командами <span class="inline">UPDATE</span>. Про «сироту» бизнес решил так: заказ оплачен, деньги терять нельзя, поэтому он становится <strong>гостевым</strong>, то есть без клиента (<span class="inline">NULL</span>).</p>
+        <p>После чистки повтори запросы 2.1–2.3: все должны вернуть пустой результат.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol2_4')">Расшифровка</button>
+      <div id="sol2_4" class="solution">
+        <div class="code-label sqlite">SQLite</div>
+        <pre class="sqlite"><code>UPDATE products SET price = 350 WHERE id = 6;
+UPDATE orders SET ordered_at = '2026-03-05 15:00:00' WHERE id = 4;
+UPDATE orders SET customer_id = NULL WHERE id = 6;</code></pre>
+        <p class="hint">Удалить заказ тоже было бы вариантом, но это решение принимает бизнес, а не разработчик. Любое такое решение записывай в журнал миграции.</p>
+      </div>
+    </section>
+
+    <!-- ============ 3 ============ -->
+    <section class="glass" id="schema">
+      <h2><span class="level-num">3</span> Схема для PostgreSQL</h2>
+      <p>Перепиши схему из <span class="inline">legacy_sqlite.sql</span> в файл <span class="inline">migration/schema.sql</span>. Требования:</p>
+      <ul>
+        <li>Ключи заказчика: <span class="inline">IDENTITY</span> вместо <span class="inline">AUTOINCREMENT</span>. При переносе нужно сохранить старые <span class="inline">id</span>, ведь на них ссылаются другие таблицы.</li>
+        <li>Флаги <span class="inline">is_vip</span> и <span class="inline">in_stock</span> — тип <span class="inline">BOOLEAN</span>.</li>
+        <li>Даты — <span class="inline">TIMESTAMP</span>, цены — <span class="inline">NUMERIC(10,2)</span>.</li>
+        <li><span class="inline">CHECK</span>: цена ≥ 0, количество &gt; 0, статус только <span class="inline">new</span> / <span class="inline">done</span> / <span class="inline">cancelled</span>.</li>
+        <li>Удалил заказ — удалились его позиции (<span class="inline">ON DELETE CASCADE</span>).</li>
+        <li>Учти решение из задания 2.4 про гостевые заказы.</li>
+        <li>Индекс по <span class="inline">orders.customer_id</span>: PostgreSQL не создаёт индексы на внешние ключи автоматически.</li>
+      </ul>
+
+      <div class="task">
+        <div class="task-head">Задание 3.1</div>
+        <p>Напиши <span class="inline">schema.sql</span>, оберни его в транзакцию и выполни:</p>
+        <pre class="shell"><code>docker compose exec db psql -U coffee -d coffee -v ON_ERROR_STOP=1 -f /migration/schema.sql</code></pre>
+        <p>Проверь результат командой <span class="inline">\d orders</span> в psql.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol3_1')">Расшифровка</button>
+      <div id="sol3_1" class="solution">
+        <div class="code-label pg">PostgreSQL · migration/schema.sql</div>
+        <pre class="pg"><code>BEGIN;
+
+DROP TABLE IF EXISTS order_items, orders, products, customers;
+
+CREATE TABLE customers (
+    id         INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    name       TEXT NOT NULL,
+    email      TEXT UNIQUE,
+    phone      TEXT,
+    is_vip     BOOLEAN NOT NULL DEFAULT false,
+    created_at TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE products (
+    id       INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    title    TEXT NOT NULL,
+    category TEXT,
+    price    NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
+    in_stock BOOLEAN NOT NULL DEFAULT true
+);
+
+CREATE TABLE orders (
+    id          INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+    customer_id INTEGER REFERENCES customers (id),  -- NULL = гостевой заказ
+    ordered_at  TIMESTAMP NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'new'
+                CHECK (status IN ('new', 'done', 'cancelled'))
+);
+
+CREATE TABLE order_items (
+    order_id   INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products (id),
+    qty        INTEGER NOT NULL CHECK (qty > 0),
+    price      NUMERIC(10, 2) NOT NULL CHECK (price >= 0),
+    PRIMARY KEY (order_id, product_id)
+);
+
+CREATE INDEX idx_orders_customer_id ON orders (customer_id);
+CREATE INDEX idx_orders_ordered_at ON orders (ordered_at);
+
+COMMIT;</code></pre>
+        <div class="hint">
+          <strong>Почему BY DEFAULT, а не ALWAYS?</strong>
+          <span class="inline">GENERATED ALWAYS</span> запрещает явно вставлять <span class="inline">id</span>, а при миграции нам нужно сохранить старые номера.
+          Обойти запрет можно через <span class="inline">OVERRIDING SYSTEM VALUE</span>, но в учебной работе проще <span class="inline">BY DEFAULT</span>.
+        </div>
+        <div class="hint">
+          <strong>TIMESTAMP или TIMESTAMPTZ?</strong> В реальных проектах для моментов событий чаще берут <span class="inline">TIMESTAMPTZ</span>.
+          Но в SQLite часовой пояс нигде не записан, поэтому здесь честнее <span class="inline">TIMESTAMP</span>. Иначе придётся решать, в каком поясе были старые данные.
+        </div>
+        <div class="hint">
+          <strong>Транзакция:</strong> если в середине файла ошибка, <span class="inline">ON_ERROR_STOP=1</span> остановит psql. Изменения не зафиксируются, и в базе не останется «половины» схемы.
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 4 ============ -->
+    <section class="glass" id="transfer">
+      <h2><span class="level-num">4</span> Перенос данных через CSV</h2>
+      <p>Классический путь: выгрузить каждую таблицу из SQLite в CSV и загрузить в PostgreSQL командой <span class="inline">\copy</span>. Это быстро и подходит для любых объёмов.</p>
+
+      <div class="task">
+        <div class="task-head">Задание 4.1 — выгрузка</div>
+        <p>Создай файл <span class="inline">export.sql</span> с dot-командами sqlite3. Он должен выгрузить 4 таблицы в <span class="inline">migration/*.csv</span> с заголовками столбцов.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol4_1')">Расшифровка</button>
+      <div id="sol4_1" class="solution">
+        <div class="code-label sqlite">SQLite · export.sql</div>
+        <pre class="sqlite"><code>.headers on
+.mode csv
+.output migration/customers.csv
+SELECT * FROM customers;
+.output migration/products.csv
+SELECT * FROM products;
+.output migration/orders.csv
+SELECT * FROM orders;
+.output migration/order_items.csv
+SELECT * FROM order_items;
+.output stdout</code></pre>
+        <div class="code-label shell">Терминал</div>
+        <pre class="shell"><code>sqlite3 coffee.db &lt; export.sql
+head migration/customers.csv</code></pre>
+        <p class="hint"><span class="inline">NULL</span> выгружается пустым полем. Для PostgreSQL в формате CSV пустое поле без кавычек и есть <span class="inline">NULL</span>, так что телефон Бориса и e-mail Глеба доедут правильно.</p>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 4.2 — загрузка</div>
+        <p>Напиши <span class="inline">migration/load.sql</span> с командами <span class="inline">\copy</span> и запусти его через psql. Порядок таблиц важен. Почему?</p>
+        <p>Вопрос со звёздочкой: в CSV в столбце <span class="inline">is_vip</span> стоят <span class="inline">0</span> и <span class="inline">1</span>, а в схеме это BOOLEAN. Будет ли ошибка?</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol4_2')">Расшифровка</button>
+      <div id="sol4_2" class="solution">
+        <div class="code-label pg">PostgreSQL · migration/load.sql</div>
+        <pre class="pg"><code>\copy customers (id, name, email, phone, is_vip, created_at) FROM '/migration/customers.csv' WITH (FORMAT csv, HEADER true)
+\copy products (id, title, category, price, in_stock) FROM '/migration/products.csv' WITH (FORMAT csv, HEADER true)
+\copy orders (id, customer_id, ordered_at, status) FROM '/migration/orders.csv' WITH (FORMAT csv, HEADER true)
+\copy order_items (order_id, product_id, qty, price) FROM '/migration/order_items.csv' WITH (FORMAT csv, HEADER true)</code></pre>
+        <div class="code-label shell">Терминал</div>
+        <pre class="shell"><code>docker compose exec db psql -U coffee -d coffee -v ON_ERROR_STOP=1 -f /migration/load.sql</code></pre>
+        <ul>
+          <li><strong>Порядок:</strong> сначала родительские таблицы (<span class="inline">customers</span>, <span class="inline">products</span>), потом зависимые. Иначе внешний ключ не найдёт строку, на которую ссылается.</li>
+          <li><strong>0/1 → BOOLEAN:</strong> ошибки не будет. PostgreSQL принимает как логические значения <span class="inline">1/0</span>, <span class="inline">t/f</span>, <span class="inline">yes/no</span>, <span class="inline">on/off</span>.</li>
+          <li>Каждая команда <span class="inline">\copy</span> должна занимать <strong>одну строку</strong>: это команда psql, а не SQL.</li>
+        </ul>
+        <div class="hint danger">
+          <strong>Если бы мы пропустили уровень 2,</strong> загрузка упала бы на <span class="inline">'350 руб'</span> (<em>invalid input syntax for type numeric</em>) и на клиенте 99 (<em>violates foreign key constraint</em>).
+          Можешь проверить: восстанови <span class="inline">coffee_backup.db</span> и повтори выгрузку.
+        </div>
+      </div>
+
+      <div class="hint">
+        <strong>Бонус:</strong> для больших баз есть готовый инструмент <span class="inline">pgloader</span>. Одна команда переносит и схему, и данные из SQLite.
+        Но он сам выбирает типы и не почистит мусор, поэтому аудит из уровня 2 всё равно нужен.
+      </div>
+    </section>
+
+    <!-- ============ 5 ============ -->
+    <section class="glass" id="identity">
+      <h2><span class="level-num">5</span> Счётчики id после переноса</h2>
+      <p>Данные на месте. Попробуй зарегистрировать нового клиента:</p>
+      <div class="code-label pg">PostgreSQL</div>
+      <pre class="pg"><code>INSERT INTO customers (name, email) VALUES ('Ева Нурова', 'eva@mail.ru');</code></pre>
+
+      <div class="task">
+        <div class="task-head">Задание 5.1</div>
+        <p>Объясни ошибку <em>duplicate key value violates unique constraint "customers_pkey"</em> и исправь её для всех таблиц с IDENTITY.</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol5_1')">Расшифровка</button>
+      <div id="sol5_1" class="solution">
+        <p>У IDENTITY-столбца есть внутренняя последовательность (sequence). Мы вставляли строки с явными <span class="inline">id</span>, и последовательность про них не узнала. Она всё ещё выдаёт <span class="inline">1</span>, а такой id уже занят.</p>
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT setval(pg_get_serial_sequence('customers', 'id'), (SELECT MAX(id) FROM customers));
+SELECT setval(pg_get_serial_sequence('products', 'id'),  (SELECT MAX(id) FROM products));
+SELECT setval(pg_get_serial_sequence('orders', 'id'),    (SELECT MAX(id) FROM orders));
+
+INSERT INTO customers (name, email) VALUES ('Ева Нурова', 'eva@mail.ru') RETURNING id;</code></pre>
+        <div class="result-box">
+          <div class="label">Результат</div>
+          <p>Ева получает <span class="inline">id = 6</span>. Альтернатива: <span class="inline">ALTER TABLE customers ALTER COLUMN id RESTART WITH 6;</span></p>
+        </div>
+        <p class="hint">Добавь эти <span class="inline">setval</span> в конец <span class="inline">load.sql</span>: это обязательный шаг любой миграции с сохранением id.</p>
+      </div>
+    </section>
+
+    <!-- ============ 6 ============ -->
+    <section class="glass" id="queries">
+      <h2><span class="level-num">6</span> Переписываем запросы приложения</h2>
+      <p>Ниже запросы, которые годами работали в SQLite. В PostgreSQL каждый либо падает, либо <strong>тихо возвращает другой результат</strong>, что ещё хуже. Перепиши их. Если Еву из уровня 5 удалять не будешь, учти её в ответах.</p>
+
+      <div class="task">
+        <div class="task-head">Задание 6.1 — выручка по месяцам</div>
+        <pre class="sqlite"><code>SELECT strftime('%Y-%m', o.ordered_at) AS month,
+       SUM(oi.qty * oi.price) AS revenue
+FROM orders o
+JOIN order_items oi ON oi.order_id = o.id
+WHERE o.status = 'done'
+GROUP BY month;</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_1')">Расшифровка</button>
+      <div id="sol6_1" class="solution">
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT to_char(o.ordered_at, 'YYYY-MM') AS month,
+       SUM(oi.qty * oi.price) AS revenue
+FROM orders o
+JOIN order_items oi ON oi.order_id = o.id
+WHERE o.status = 'done'
+GROUP BY month
+ORDER BY month;</code></pre>
+        <div class="result-box">
+          <div class="label">Результат</div>
+          <p><span class="inline">2026-03 | 1800.00</span>. Если нужен тип «дата», а не строка, бери <span class="inline">date_trunc('month', o.ordered_at)</span>.</p>
+        </div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.2 — состав заказа одной строкой</div>
+        <pre class="sqlite"><code>SELECT oi.order_id, GROUP_CONCAT(p.title, ', ') AS items
+FROM order_items oi
+JOIN products p ON p.id = oi.product_id
+GROUP BY oi.order_id;</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_2')">Расшифровка</button>
+      <div id="sol6_2" class="solution">
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT oi.order_id, string_agg(p.title, ', ' ORDER BY p.title) AS items
+FROM order_items oi
+JOIN products p ON p.id = oi.product_id
+GROUP BY oi.order_id
+ORDER BY oi.order_id;</code></pre>
+        <p class="hint">В <span class="inline">string_agg</span> можно задать порядок элементов прямо внутри скобок. Заказ 1 → <span class="inline">Капучино, Чизкейк</span>.</p>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.3 — VIP-клиенты с телефоном</div>
+        <pre class="sqlite"><code>SELECT name, IFNULL(phone, 'нет телефона') AS phone
+FROM customers
+WHERE is_vip = 1;</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_3')">Расшифровка</button>
+      <div id="sol6_3" class="solution">
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT name, COALESCE(phone, 'нет телефона') AS phone
+FROM customers
+WHERE is_vip;</code></pre>
+        <div class="result-box">
+          <div class="label">Результат</div>
+          <p>Анна Петрова, Глеб Орлов. Две ошибки сразу: функции <span class="inline">IFNULL</span> в PostgreSQL нет, а <span class="inline">boolean = integer</span> сравнивать нельзя.</p>
+        </div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.4 — поиск по e-mail (тихая ошибка)</div>
+        <p>Оператор колл-центра ищет клиентов по домену, набирая его как придётся:</p>
+        <pre class="sqlite"><code>SELECT name, email FROM customers WHERE email LIKE '%MAIL.RU';</code></pre>
+        <p>Сравни число строк в SQLite и PostgreSQL. Почему так?</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_4')">Расшифровка</button>
+      <div id="sol6_4" class="solution">
+        <p>В SQLite вернётся 4 строки: LIKE не различает регистр латинских букв. В PostgreSQL вернётся <strong>0 строк, и никакой ошибки</strong>. Такие баги находят только тесты.</p>
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT name, email FROM customers WHERE email ILIKE '%MAIL.RU';
+-- переносимый вариант: WHERE lower(email) LIKE lower('%MAIL.RU')</code></pre>
+        <p class="hint">Обратное тоже бывает: для кириллицы LIKE в SQLite <em>учитывает</em> регистр. Строка <span class="inline">'Анна' LIKE 'анна'</span> там даёт 0, а <span class="inline">ILIKE</span> в PostgreSQL найдёт совпадение.</p>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.5 — самый дорогой товар</div>
+        <pre class="sqlite"><code>SELECT title, MAX(price) FROM products;</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_5')">Расшифровка</button>
+      <div id="sol6_5" class="solution">
+        <p>SQLite разрешает «голый» столбец рядом с <span class="inline">MAX</span> и подставляет title из строки с максимумом. PostgreSQL отвечает: <em>column "products.title" must appear in the GROUP BY clause or be used in an aggregate function</em>.</p>
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT title, price FROM products ORDER BY price DESC LIMIT 1;
+
+-- если товаров с максимальной ценой может быть несколько:
+SELECT title, price FROM products
+WHERE price = (SELECT MAX(price) FROM products);</code></pre>
+        <div class="result-box"><div class="label">Результат</div><p>Матча-латте, 350.00</p></div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.6 — заказы по клиентам</div>
+        <pre class="sqlite"><code>SELECT o.customer_id, c.name, COUNT(*) AS orders_count
+FROM orders o
+JOIN customers c ON c.id = o.customer_id
+GROUP BY o.customer_id;</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_6')">Расшифровка</button>
+      <div id="sol6_6" class="solution">
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT c.id, c.name, COUNT(*) AS orders_count
+FROM orders o
+JOIN customers c ON c.id = o.customer_id
+GROUP BY c.id
+ORDER BY orders_count DESC, c.name;</code></pre>
+        <p class="hint">
+          Тонкость: если группировать по <span class="inline">c.id</span>, первичному ключу <span class="inline">customers</span>, PostgreSQL сам понимает, что <span class="inline">c.name</span> однозначен, и не ругается.
+          При <span class="inline">GROUP BY o.customer_id</span> он этого не знает. Самый явный вариант — <span class="inline">GROUP BY c.id, c.name</span>.
+        </p>
+        <div class="result-box"><div class="label">Результат</div><p>Анна — 2, остальные (Борис, Вика, Глеб, Диана) — по 1. Гостевой заказ 6 в JOIN не попадает.</p></div>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.7 — свежие заказы и даты</div>
+        <pre class="sqlite"><code>SELECT id, ordered_at
+FROM orders
+WHERE ordered_at >= datetime('now', '-30 days');</code></pre>
+        <p>Дополнительно: выведи номер дня недели и час каждого заказа (в SQLite это делали через <span class="inline">strftime('%w')</span> и <span class="inline">strftime('%H')</span>).</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_7')">Расшифровка</button>
+      <div id="sol6_7" class="solution">
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>SELECT id, ordered_at
+FROM orders
+WHERE ordered_at >= now() - INTERVAL '30 days';
+
+SELECT id,
+       EXTRACT(DOW FROM ordered_at)  AS weekday,  -- 0 = воскресенье, как %w в SQLite
+       EXTRACT(HOUR FROM ordered_at) AS hour
+FROM orders
+ORDER BY id;</code></pre>
+        <p class="hint">В SQLite сравнение дат — это сравнение <em>строк</em>. Оно работает, только пока все даты в одном формате (вспомни заказ 4). В PostgreSQL сравниваются настоящие значения времени.</p>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 6.8 — upsert</div>
+        <p>Импорт прайс-листа из 1С работал так:</p>
+        <pre class="sqlite"><code>INSERT OR IGNORE INTO products (id, title, category, price, in_stock)
+VALUES (7, 'Эспрессо', 'coffee', 160, 1);
+
+INSERT OR REPLACE INTO products (id, title, category, price, in_stock)
+VALUES (5, 'Круассан', 'bakery', 170, 1);</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol6_8')">Расшифровка</button>
+      <div id="sol6_8" class="solution">
+        <div class="code-label pg">PostgreSQL</div>
+        <pre class="pg"><code>INSERT INTO products (id, title, category, price, in_stock)
+VALUES (7, 'Эспрессо', 'coffee', 160, true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO products (id, title, category, price, in_stock)
+VALUES (5, 'Круассан', 'bakery', 170, true)
+ON CONFLICT (id) DO UPDATE
+SET title    = EXCLUDED.title,
+    category = EXCLUDED.category,
+    price    = EXCLUDED.price,
+    in_stock = EXCLUDED.in_stock;</code></pre>
+        <ul>
+          <li><span class="inline">EXCLUDED</span> — это строка, которую пытались вставить.</li>
+          <li><span class="inline">INSERT OR REPLACE</span> в SQLite на самом деле <em>удаляет</em> старую строку и вставляет новую. При включённых внешних ключах это могло бы сломать позиции заказов с круассаном. <span class="inline">DO UPDATE</span> меняет строку на месте.</li>
+          <li>Мы вставили <span class="inline">id = 7</span> вручную, значит снова нужен <span class="inline">setval</span> для <span class="inline">products</span> (уровень 5).</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ 7 ============ -->
+    <section class="glass" id="python">
+      <h2><span class="level-num">7</span> Переписываем Python-код</h2>
+      <p>Драйвер для PostgreSQL: <strong>psycopg 3</strong>.</p>
+      <pre class="shell"><code>pip3 install "psycopg[binary]"</code></pre>
+
+      <table>
+        <tr><th></th><th>sqlite3</th><th>psycopg</th></tr>
+        <tr><td>Подключение</td><td><code>sqlite3.connect("coffee.db")</code></td><td><code>psycopg.connect("postgresql://coffee:coffee@localhost:5432/coffee")</code></td></tr>
+        <tr><td>Плейсхолдер</td><td><code>?</code></td><td><code>%s</code> (всегда, для любого типа)</td></tr>
+        <tr><td>id новой строки</td><td><code>cur.lastrowid</code></td><td><code>… RETURNING id</code> + <code>cur.fetchone()[0]</code></td></tr>
+        <tr><td>Булевы значения</td><td>приходят <code>0/1</code></td><td>приходят <code>True/False</code></td></tr>
+        <tr><td>Даты</td><td>приходят <code>str</code></td><td>приходят <code>datetime</code></td></tr>
+        <tr><td>Деньги</td><td>приходят <code>float</code></td><td>приходят <code>Decimal</code></td></tr>
+      </table>
+
+      <div class="task">
+        <div class="task-head">Задание 7.1 — функция регистрации</div>
+        <p>Перепиши функцию на psycopg так, чтобы она возвращала id нового клиента:</p>
+        <pre class="sqlite"><code>import sqlite3
+
+
+def register_customer(name, email):
+    conn = sqlite3.connect("coffee.db")
+    cur = conn.cursor()
+    cur.execute("INSERT INTO customers (name, email) VALUES (?, ?)", (name, email))
+    conn.commit()
+    new_id = cur.lastrowid
+    conn.close()
+    return new_id</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol7_1')">Расшифровка</button>
+      <div id="sol7_1" class="solution">
+        <pre class="pg"><code>import os
+
+import psycopg
+
+PG_DSN = os.environ.get("PG_DSN", "postgresql://coffee:coffee@localhost:5432/coffee")
+
+
+def register_customer(name, email):
+    with psycopg.connect(PG_DSN) as conn:
+        row = conn.execute(
+            "INSERT INTO customers (name, email) VALUES (%s, %s) RETURNING id",
+            (name, email),
+        ).fetchone()
+    return row[0]
+
+
+print(register_customer("Жанна Ли", "zhanna@mail.ru"))</code></pre>
+        <ul>
+          <li>Блок <span class="inline">with psycopg.connect(...)</span> делает <span class="inline">COMMIT</span>, если всё прошло успешно, <span class="inline">ROLLBACK</span> при исключении, и закрывает соединение.</li>
+          <li>Никогда не подставляй значения через f-строку: <span class="inline">%s</span> защищает от SQL-инъекций.</li>
+          <li>Адрес базы вынесен в переменную окружения: на сервере он будет другим.</li>
+        </ul>
+      </div>
+
+      <div class="task">
+        <div class="task-head">Задание 7.2 — мигратор на Python</div>
+        <p>Альтернатива уровню 4: скрипт <span class="inline">migrate.py</span> читает 4 таблицы из <span class="inline">coffee.db</span>, переводит <span class="inline">0/1</span> в <span class="inline">True/False</span>, вставляет строки в PostgreSQL и обновляет счётчики id.</p>
+        <p>Перед запуском очисти таблицы в PostgreSQL:</p>
+        <pre class="pg"><code>TRUNCATE order_items, orders, products, customers RESTART IDENTITY;</code></pre>
+      </div>
+      <button class="btn" type="button" onclick="toggle('sol7_2')">Расшифровка</button>
+      <div id="sol7_2" class="solution">
+        <pre class="pg"><code>import os
+import sqlite3
+
+import psycopg
+
+PG_DSN = os.environ.get("PG_DSN", "postgresql://coffee:coffee@localhost:5432/coffee")
+
+# порядок важен: сначала родительские таблицы
+TABLES = {
+    "customers": ["id", "name", "email", "phone", "is_vip", "created_at"],
+    "products": ["id", "title", "category", "price", "in_stock"],
+    "orders": ["id", "customer_id", "ordered_at", "status"],
+    "order_items": ["order_id", "product_id", "qty", "price"],
+}
+BOOL_COLUMNS = {"is_vip", "in_stock"}
+IDENTITY_TABLES = ["customers", "products", "orders"]
+
+
+def convert(columns, row):
+    return tuple(
+        bool(value) if col in BOOL_COLUMNS and value is not None else value
+        for col, value in zip(columns, row)
+    )
+
+
+def main():
+    src = sqlite3.connect("coffee.db")
+    with psycopg.connect(PG_DSN) as dst, dst.cursor() as cur:
+        for table, columns in TABLES.items():
+            col_list = ", ".join(columns)
+            rows = src.execute(f"SELECT {col_list} FROM {table}").fetchall()
+            placeholders = ", ".join(["%s"] * len(columns))
+            cur.executemany(
+                f"INSERT INTO {table} ({col_list}) VALUES ({placeholders})",
+                [convert(columns, row) for row in rows],
+            )
+            print(f"{table}: перенесено {len(rows)} строк")
+
+        for table in IDENTITY_TABLES:
+            cur.execute(
+                f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
+                f"(SELECT MAX(id) FROM {table}))"
+            )
+    src.close()
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        <pre class="shell"><code>python3 migrate.py</code></pre>
+        <ul>
+          <li>Весь перенос идёт в <strong>одной транзакции</strong>. Если упадёт хоть одна строка, в PostgreSQL не останется ничего, и можно спокойно чинить и запускать заново.</li>
+          <li>f-строки здесь допустимы: имена таблиц берутся из нашего словаря, а не от пользователя. Значения всё равно идут через <span class="inline">%s</span>.</li>
+          <li>Строки с датами вида <span class="inline">'2026-03-01 08:30:00'</span> PostgreSQL сам приводит к TIMESTAMP, а float из REAL — к NUMERIC.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ BOSS ============ -->
+    <section class="glass" id="boss">
+      <h2><span class="level-num boss">★</span> Босс-файт: сверка и чек-лист</h2>
+      <p>Миграция не закончена, пока ты не <strong>доказал</strong>, что данные совпадают. Минимальная сверка: число строк в каждой таблице и контрольная сумма денег.</p>
+
+      <div class="task">
+        <div class="task-head">Задание Б.1 — сверка</div>
+        <p>Напиши <em>один и тот же</em> запрос, который работает и в SQLite, и в PostgreSQL. Он должен вернуть число строк в каждой из 4 таблиц и сумму <span class="inline">qty * price</span> по всем позициям. Сравни результаты, выполнив его до вставок из уровней 5–7 (или после их отката).</p>
+      </div>
+      <button class="btn" type="button" onclick="toggle('solB_1')">Расшифровка</button>
+      <div id="solB_1" class="solution">
+        <div class="code-label sqlite">SQLite и PostgreSQL</div>
+        <pre class="pg"><code>SELECT 'customers' AS tbl, COUNT(*) AS cnt FROM customers
+UNION ALL SELECT 'products',    COUNT(*) FROM products
+UNION ALL SELECT 'orders',      COUNT(*) FROM orders
+UNION ALL SELECT 'order_items', COUNT(*) FROM order_items;
+
+SELECT SUM(qty * price) AS total FROM order_items;</code></pre>
+        <div class="result-box">
+          <div class="label">Эталон</div>
+          <p>customers — 5, products — 6, orders — 7, order_items — 10; сумма — <strong>3230</strong> (в SQLite <span class="inline">3230.0</span>, в PostgreSQL <span class="inline">3230.00</span>).</p>
+        </div>
+        <p class="hint">Совпало? Значит, ни одна строка не потерялась, а цены доехали без искажений. В реальных проектах так же сверяют суммы по каждому месяцу и выборочно сравнивают строки.</p>
+      </div>
+
+      <h3>Чек-лист миграции (сдай вместе с файлами)</h3>
+      <ul class="checklist">
+        <li>Сделана резервная копия исходной базы.</li>
+        <li>Найдены и исправлены чужие типы, кривые даты и «сироты». Решения записаны.</li>
+        <li><span class="inline">schema.sql</span>: строгие типы, BOOLEAN, NUMERIC, TIMESTAMP, CHECK, FK, индексы на FK, транзакция.</li>
+        <li>Данные загружены в правильном порядке, без ошибок.</li>
+        <li>Счётчики IDENTITY сдвинуты: новая вставка без id работает.</li>
+        <li>Запросы 6.1–6.8 переписаны и дают ожидаемые результаты.</li>
+        <li>Python-код переведён на psycopg: <span class="inline">%s</span>, <span class="inline">RETURNING</span>, транзакции.</li>
+        <li>Сверка количества строк и сумм совпала.</li>
+      </ul>
+
+      <h3>Что сдать</h3>
+      <ul>
+        <li><span class="inline">docker-compose.yml</span>, <span class="inline">migration/schema.sql</span>, <span class="inline">migration/load.sql</span>, <span class="inline">export.sql</span></li>
+        <li><span class="inline">queries_pg.sql</span> — ответы 6.1–6.8 с комментариями «что сломалось в SQLite-версии»</li>
+        <li><span class="inline">migrate.py</span></li>
+        <li><span class="inline">MIGRATION.md</span> — 5–10 предложений: какие проблемы нашёл, какие решения принял, как повторить миграцию с нуля</li>
+      </ul>
+
+      <h3>Контрольные вопросы</h3>
+      <ol>
+        <li>Почему загрузка в PostgreSQL может упасть, хотя в SQLite все данные «нормально работали»?</li>
+        <li>Зачем после переноса вызывать <span class="inline">setval</span>?</li>
+        <li>Чем <span class="inline">GENERATED ALWAYS</span> отличается от <span class="inline">GENERATED BY DEFAULT</span>?</li>
+        <li>Почему для денег <span class="inline">NUMERIC</span> лучше, чем <span class="inline">REAL</span> / <span class="inline">DOUBLE PRECISION</span>?</li>
+        <li>Какие различия диалектов приводят к ошибке, а какие — к тихо неверному результату?</li>
+        <li>Зачем оборачивать схему и загрузку в транзакцию?</li>
+      </ol>
+      <button class="btn" type="button" onclick="toggle('solQuiz')">Ответы</button>
+      <div id="solQuiz" class="solution">
+        <ol>
+          <li>SQLite не проверяет типы и по умолчанию не проверяет внешние ключи. Мусор копился годами, а PostgreSQL проверяет всё при вставке.</li>
+          <li>Строки вставлялись с явными id, и последовательность IDENTITY осталась на 1. Без сдвига первая же обычная вставка получит занятый id.</li>
+          <li>ALWAYS запрещает явно задавать значение (нужен <span class="inline">OVERRIDING SYSTEM VALUE</span>), BY DEFAULT разрешает.</li>
+          <li>REAL хранит двоичную дробь: <span class="inline">0.1 + 0.2</span> не равно ровно <span class="inline">0.3</span>. NUMERIC считает точно в десятичной системе.</li>
+          <li>Ошибка: IFNULL, GROUP_CONCAT, <span class="inline">boolean = 1</span>, голые столбцы, двойные кавычки для строк. Тихо: регистр в LIKE, сравнение дат как строк, порядок без ORDER BY.</li>
+          <li>Если что-то упадёт посередине, всё откатится. В базе не будет «половины» таблиц или данных, и миграцию можно просто запустить снова.</li>
+        </ol>
+      </div>
+
+      <p class="refs" style="margin-top: 1rem;">
+        Повторить SQL: <a href="sql_where_distinct.html">выборка</a>, <a href="sql_group_by.html">GROUP BY</a>,
+        <a href="sql_sets_subqueries.html">множества и подзапросы</a>, <a href="sql_check.html">CHECK</a>.
+        Документация: <a href="https://www.postgresql.org/docs/current/datatype.html" target="_blank" rel="noopener">типы данных PostgreSQL</a>,
+        <a href="https://www.psycopg.org/psycopg3/docs/basic/usage.html" target="_blank" rel="noopener">psycopg 3</a>.
+      </p>
+    </section>
+
+    <p class="note">КофеТочка · SQLite → PostgreSQL · без потерь</p>
+  </div>
+
+  <script>
+    function toggle(id) {
+      document.getElementById(id).classList.toggle('open');
+    }
+  </script>
+</body>
+</html>

@@ -273,6 +273,7 @@
       <nav class="toc" aria-label="Содержание">
         <h2>Содержание</h2>
         <ol>
+          <li><a href="#schedule">Расписание на 2 пары</a></li>
           <li><a href="#goals">Цели занятия</a></li>
           <li><a href="#theory">Краткая теория</a></li>
           <li><a href="#example">Разбор примера</a></li>
@@ -286,6 +287,62 @@
   </header>
 
   <main class="wrap">
+    <section id="schedule">
+      <h2>Расписание на 2 пары (~90 мин каждая)</h2>
+      <p>Сборник из пяти коротких заданий: на занятии обычно хватает четырёх обязательных; пятое — для тех, кто закончил раньше. Стартовый шаблон: <code>oop_practice_skeleton.py</code> в этом же каталоге.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Пара</th>
+            <th>Блок</th>
+            <th>Содержание</th>
+            <th>Оценка времени</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1</strong></td>
+            <td>Вводная</td>
+            <td>Цели, краткая теория (<code>__init__</code>, <code>self</code>), разбор примера «Банковский счёт»</td>
+            <td>25–30 мин</td>
+          </tr>
+          <tr>
+            <td><strong>1</strong></td>
+            <td>Практика</td>
+            <td><a href="#tasks">Задания 1–2</a>: <code>Student</code>, <code>Rectangle</code></td>
+            <td>50–55 мин</td>
+          </tr>
+          <tr>
+            <td><strong>1</strong></td>
+            <td>Итог</td>
+            <td>Краткий разбор типичных ошибок (блок <a href="#tips">Подсказки</a>), домашнее чтение про <code>@classmethod</code> / <code>@staticmethod</code> по желанию</td>
+            <td>5–10 мин</td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td>Теория</td>
+            <td>Таблица <a href="#methods">видов методов</a> + пример <code>Temperature</code></td>
+            <td>15–20 мин</td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td>Практика</td>
+            <td><a href="#tasks">Задания 3–4</a>: <code>ShoppingCart</code> (списки, <code>__str__</code>), <code>CalendarEvent</code> (classmethod/staticmethod)</td>
+            <td>55–60 мин</td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td>Дополнительно</td>
+            <td><a href="#tasks">Задание 5*</a> <code>Book</code> + <code>Library</code> (композиция) или повторная сдача с доработкой по <a href="#criteria">критериям</a></td>
+            <td>остаток пары</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="card highlight">
+        <p><strong>Формат сдачи (типовой):</strong> один файл <code>oop_practice.py</code> или папка с <code>task1.py</code> … <code>task4.py</code>; у каждого задания — блок <code>if __name__ == "__main__":</code> с демонстрацией по условию.</p>
+      </div>
+    </section>
+
     <section id="goals">
       <h2>Цели занятия</h2>
       <p>После выполнения практики вы должны уметь:</p>

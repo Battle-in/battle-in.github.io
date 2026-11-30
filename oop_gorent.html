@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Практика ООП: сервис проката GoRent</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --surface-2: #243044;
+      --text: #e7ecf3;
+      --muted: #9aa8bc;
+      --accent: #3ecf8e;
+      --accent-soft: rgba(62, 207, 142, 0.14);
+      --blue: #3d9cf0;
+      --warning: #f0b429;
+      --danger: #f07178;
+      --border: #2d3a4f;
+      --code-bg: #0d1117;
+      --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 17px;
+    }
+    .hero {
+      background: linear-gradient(135deg, #14402f 0%, var(--bg) 60%);
+      border-bottom: 1px solid var(--border);
+      padding: 3rem 1.5rem 2.5rem;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 0 1.5rem 4rem; }
+    .hero .wrap { padding-bottom: 0; }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      margin-bottom: 1rem;
+    }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.35rem); margin: 0 0 0.75rem; line-height: 1.25; }
+    .lead { color: var(--muted); font-size: 1.05rem; max-width: 40em; margin: 0; }
+    nav.toc {
+      margin: 2rem 0 0;
+      padding: 1.25rem 1.5rem;
+      background: var(--surface);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    nav.toc h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 0 0 0.75rem; border: none; padding: 0; }
+    nav.toc ol { margin: 0; padding-left: 1.25rem; }
+    nav.toc a, a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    section { margin-top: 2.75rem; }
+    h2 { font-size: 1.45rem; margin: 0 0 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--surface-2); }
+    h3 { font-size: 1.1rem; margin: 1.5rem 0 0.65rem; }
+    h4 { font-size: 1rem; margin: 1.2rem 0 0.5rem; color: var(--muted); }
+    p { margin: 0 0 1rem; }
+    ul, ol { margin: 0 0 1rem; padding-left: 1.35rem; }
+    li { margin-bottom: 0.35rem; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin: 1rem 0;
+    }
+    .card.stage { border-left: 4px solid var(--accent); }
+    .card.stage h3 { margin-top: 0; }
+    .card.warn { border-left: 4px solid var(--warning); }
+    .card.bonus { border-left: 4px solid var(--danger); }
+    .meta { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .pill.enc { color: var(--accent); background: rgba(62, 207, 142, 0.12); }
+    .pill.inh { color: var(--blue); background: rgba(61, 156, 240, 0.12); }
+    .pill.poly { color: var(--warning); background: rgba(240, 180, 41, 0.12); }
+    .pill.hard { color: var(--danger); background: rgba(240, 113, 120, 0.12); }
+    pre {
+      margin: 0.75rem 0 1rem;
+      padding: 1rem 1.15rem;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.86rem;
+      line-height: 1.5;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.9em;
+      background: var(--surface-2);
+      padding: 0.12em 0.35em;
+      border-radius: 4px;
+    }
+    pre code { background: none; padding: 0; font-size: inherit; }
+    .kw { color: #c792ea; }
+    .fn { color: #82aaff; }
+    .str { color: #c3e88d; }
+    .cm { color: #546e7a; font-style: italic; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin: 1rem 0; }
+    th, td { border: 1px solid var(--border); padding: 0.6rem 0.8rem; text-align: left; vertical-align: top; }
+    th { background: var(--surface-2); font-weight: 600; }
+    .checklist { list-style: none; padding-left: 0; }
+    .checklist li { position: relative; padding-left: 1.75rem; margin-bottom: 0.5rem; }
+    .checklist li::before { content: "☐"; position: absolute; left: 0; color: var(--accent); }
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      .hero { background: #eee; }
+      pre { border: 1px solid #ccc; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <span class="badge">Python · ООП · Самостоятельная практика · 2 пары</span>
+      <h1>GoRent: сервис проката самокатов, велосипедов и машин</h1>
+      <p class="lead">
+        Вы — бэкенд-разработчик стартапа GoRent. Нужно написать ядро сервиса: каталог транспорта, клиентов,
+        правила допуска, расчёт стоимости поездки и отчёт по выручке. По пути вы примените все три принципа ООП:
+        <strong>инкапсуляцию</strong>, <strong>наследование</strong> и <strong>полиморфизм</strong>.
+        Готовность проверяется автотестами.
+      </p>
+      <nav class="toc" aria-label="Содержание">
+        <h2>Содержание</h2>
+        <ol>
+          <li><a href="#rules">Как работать</a></li>
+          <li><a href="#domain">Бизнес-правила GoRent</a></li>
+          <li><a href="#stage1">Этап 1. Инкапсуляция: клиент и транспорт</a></li>
+          <li><a href="#stage2">Этап 2. Наследование: виды транспорта</a></li>
+          <li><a href="#stage3">Этап 3. Полиморфизм: стоимость и допуск</a></li>
+          <li><a href="#stage4">Этап 4. Сервис проката</a></li>
+          <li><a href="#stage5">Этап 5*. Бонус для быстрых</a></li>
+          <li><a href="#criteria">Критерии оценки</a></li>
+          <li><a href="#hints">Подсказки</a></li>
+        </ol>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="rules">
+      <h2>Как работать</h2>
+      <ol>
+        <li>Создайте файл <code>gorent.py</code> — весь код пишите в нём.</li>
+        <li>Положите рядом файл автопроверки <code>test_gorent.py</code> (лежит в материалах курса). <strong>Не редактируйте его.</strong></li>
+        <li>После каждого этапа запускайте проверку только этого этапа:
+          <pre><code>python3 test_gorent.py 1        <span class="cm"># только этап 1</span>
+python3 test_gorent.py 1 2 3    <span class="cm"># этапы 1–3</span>
+python3 test_gorent.py          <span class="cm"># всё</span></code></pre>
+        </li>
+        <li>Названия классов, методов и атрибутов берите <strong>точно</strong> из условия — тесты обращаются к ним по имени.</li>
+        <li>В конце файла добавьте блок <code>if __name__ == "__main__":</code> с небольшим сценарием: пара клиентов, несколько поездок, печать отчёта.</li>
+      </ol>
+
+      <table>
+        <thead>
+          <tr><th>Пара</th><th>Что делаем</th><th>Ориентир по времени</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td>Чтение условия, этап 1 (инкапсуляция), этап 2 (наследование)</td><td>15 + 40 + 35 мин</td></tr>
+          <tr><td>2</td><td>Этап 3 (полиморфизм), этап 4 (сервис), демо-сценарий, бонус</td><td>25 + 45 + 20 мин</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="domain">
+      <h2>Бизнес-правила GoRent</h2>
+      <p>Это «техзадание от заказчика». Всё, что ниже, должно быть отражено в коде.</p>
+
+      <table>
+        <thead>
+          <tr><th>Транспорт</th><th>Кто может взять</th><th>Стоимость поездки</th><th>Особенности</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Велосипед</td>
+            <td>Любой клиент без долга</td>
+            <td><code>минуты × цена_за_минуту</code>, но не больше <strong>500 ₽</strong> за поездку</td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td>Электросамокат</td>
+            <td>Любой клиент без долга, если заряд ≥ <strong>15%</strong></td>
+            <td><strong>50 ₽</strong> за старт + <code>минуты × цена_за_минуту</code></td>
+            <td>Заряд 0–100%. Каждый км поездки тратит <strong>5%</strong>, ниже 0 не опускается</td>
+          </tr>
+          <tr>
+            <td>Автомобиль</td>
+            <td>Клиент без долга, с правами, возраст ≥ <strong>21</strong></td>
+            <td><code>минуты × цена_за_минуту</code> + <strong>10 ₽/км</strong> + страховка <strong>200 ₽</strong></td>
+            <td>—</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <ul>
+        <li>Клиенту должно быть не меньше 14 лет.</li>
+        <li>Деньги списываются после поездки. Баланс <strong>может уйти в минус</strong> — это долг. С долгом новую поездку не начать.</li>
+        <li>Занятый транспорт никому не выдаётся.</li>
+        <li>Сервис ведёт историю аренд и умеет считать выручку: общую и по видам транспорта.</li>
+      </ul>
+    </section>
+
+    <section id="stage1">
+      <h2>Этап 1. Инкапсуляция: клиент и транспорт</h2>
+      <article class="card stage">
+        <div class="meta"><span class="pill enc">инкапсуляция</span><span class="pill">тесты: этап 1</span></div>
+        <h3>1.1 Исключения</h3>
+        <p>Создайте иерархию собственных исключений:</p>
+        <pre><code>RentalError(Exception)            <span class="cm"># базовая ошибка проката</span>
+├── VehicleNotFoundError          <span class="cm"># транспорта с таким id нет</span>
+├── VehicleUnavailableError       <span class="cm"># транспорт уже в аренде</span>
+└── AccessDeniedError             <span class="cm"># клиенту нельзя брать этот транспорт</span></code></pre>
+
+        <h3>1.2 Класс <code>Client</code></h3>
+        <p><code>Client(name, age, has_license=False, balance=0.0)</code></p>
+        <ul>
+          <li><code>name</code>, <code>age</code>, <code>has_license</code>, <code>balance</code> — <strong>только для чтения</strong> (через <code>@property</code>). Попытка <code>client.balance = 1_000_000</code> должна падать с <code>AttributeError</code>.</li>
+          <li>Возраст меньше 14 или отрицательный начальный баланс — <code>ValueError</code>.</li>
+          <li><code>deposit(amount)</code> — пополнение, <code>amount &gt; 0</code>, иначе <code>ValueError</code>.</li>
+          <li><code>charge(amount)</code> — списание, <code>amount &gt;= 0</code>, иначе <code>ValueError</code>. Баланс может стать отрицательным.</li>
+          <li><code>has_debt()</code> — <code>True</code>, если баланс отрицательный.</li>
+        </ul>
+
+        <h3>1.3 Абстрактный класс <code>Vehicle</code></h3>
+        <p><code>Vehicle(vehicle_id, model, price_per_minute)</code> — наследуется от <code>abc.ABC</code>, создать его напрямую нельзя (<code>TypeError</code>).</p>
+        <ul>
+          <li>Атрибут класса <code>kind = "vehicle"</code>.</li>
+          <li><code>vehicle_id</code>, <code>model</code> — только чтение.</li>
+          <li><code>price_per_minute</code> — чтение <strong>и запись</strong> через setter; значение ≤ 0 → <code>ValueError</code> (и в конструкторе тоже).</li>
+          <li><code>is_available</code> — только чтение, изначально <code>True</code>.</li>
+          <li><code>mileage_km</code> — пробег, только чтение, изначально <code>0</code>.</li>
+          <li><code>start_rent()</code> — пометить занятым; если уже занят — <code>VehicleUnavailableError</code>.</li>
+          <li><code>finish_rent(distance_km)</code> — вернуть транспорт и увеличить пробег. Отрицательное расстояние → <code>ValueError</code>; если транспорт не был в аренде → <code>RentalError</code>.</li>
+          <li><code>can_be_rented_by(client)</code> — <code>True</code>, если транспорт свободен и у клиента нет долга.</li>
+          <li>Абстрактный метод <code>calculate_cost(minutes, distance_km)</code>.</li>
+          <li><code>__str__</code> — человекочитаемое описание: вид, id, модель, цена.</li>
+        </ul>
+        <div class="card warn">
+          <p><strong>Суть этапа.</strong> Состояние объекта меняется только через его методы. Свободен ли транспорт, сколько у него пробег и сколько денег у клиента, нельзя поменять, просто присвоив значение снаружи.</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="stage2">
+      <h2>Этап 2. Наследование: виды транспорта</h2>
+      <article class="card stage">
+        <div class="meta"><span class="pill inh">наследование</span><span class="pill">тесты: этап 2</span></div>
+        <p>Создайте три наследника <code>Vehicle</code>: <code>Bike</code>, <code>ElectricScooter</code>, <code>Car</code> с <code>kind</code> соответственно <code>"bike"</code>, <code>"scooter"</code>, <code>"car"</code>.</p>
+
+        <h3><code>ElectricScooter(vehicle_id, model, price_per_minute, battery=100)</code></h3>
+        <ul>
+          <li>Конструктор вызывает <code>super().__init__(...)</code>, а не копирует код родителя.</li>
+          <li><code>battery</code> — только чтение; вне диапазона 0–100 → <code>ValueError</code>.</li>
+          <li><code>charge()</code> — зарядить до 100.</li>
+          <li><code>finish_rent(distance_km)</code> <strong>расширяет</strong> родительский: сначала обычная логика (пробег, освобождение), потом минус 5% заряда за км (не ниже 0).</li>
+          <li><code>__str__</code> дополняет родительский текст зарядом: <code>"..., заряд 42%"</code>.</li>
+        </ul>
+
+        <p>Константы тарифов (500, 50, 15, 5, 10, 200, 21) оформите как <strong>атрибуты класса</strong> с понятными именами, например <code>Car.INSURANCE = 200</code>. Если тариф изменится, править придётся одну строку.</p>
+        <div class="card warn">
+          <p><strong>Суть этапа.</strong> Общее поведение живёт в родителе один раз. Наследник добавляет своё и при необходимости вызывает родителя через <code>super()</code>.</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="stage3">
+      <h2>Этап 3. Полиморфизм: стоимость и допуск</h2>
+      <article class="card stage">
+        <div class="meta"><span class="pill poly">полиморфизм</span><span class="pill">тесты: этап 3</span></div>
+        <ul>
+          <li>Реализуйте <code>calculate_cost(minutes, distance_km)</code> в каждом наследнике по <a href="#domain">таблице тарифов</a>.</li>
+          <li>Переопределите <code>can_be_rented_by(client)</code> в <code>ElectricScooter</code> (заряд) и <code>Car</code> (права и возраст), <strong>опираясь на</strong> <code>super().can_be_rented_by(client)</code>.</li>
+        </ul>
+        <p>Проверьте себя, что код ниже работает одинаково для любого транспорта:</p>
+        <pre><code>fleet = [Bike(<span class="str">"B-1"</span>, <span class="str">"Stels"</span>, 3), ElectricScooter(<span class="str">"S-1"</span>, <span class="str">"Ninebot"</span>, 7), Car(<span class="str">"C-1"</span>, <span class="str">"Kia Rio"</span>, 12)]
+<span class="kw">for</span> v <span class="kw">in</span> fleet:
+    print(v, <span class="str">"→ 30 мин / 10 км ="</span>, v.calculate_cost(30, 10), <span class="str">"₽"</span>)
+<span class="cm"># Bike: 90, Scooter: 260, Car: 660</span></code></pre>
+        <div class="card warn">
+          <p><strong>Суть этапа.</strong> Один и тот же вызов <code>v.calculate_cost(...)</code> даёт разный результат в зависимости от реального класса объекта, и вызывающему коду не нужно знать, какой это транспорт.</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="stage4">
+      <h2>Этап 4. Сервис проката</h2>
+      <article class="card stage">
+        <div class="meta"><span class="pill enc">инкапсуляция</span><span class="pill poly">полиморфизм</span><span class="pill">тесты: этап 4</span></div>
+
+        <h3>Класс <code>Rental</code> — одна аренда</h3>
+        <p><code>Rental(client, vehicle)</code>. Только для чтения: <code>client</code>, <code>vehicle</code>, <code>cost</code> (<code>None</code>, пока аренда не завершена), <code>is_finished</code>.</p>
+
+        <h3>Класс <code>RentalService</code></h3>
+        <table>
+          <thead><tr><th>Метод</th><th>Поведение</th></tr></thead>
+          <tbody>
+            <tr><td><code>add_vehicle(vehicle)</code></td><td>Добавить в каталог. Повтор id → <code>ValueError</code></td></tr>
+            <tr><td><code>get_vehicle(vehicle_id)</code></td><td>Вернуть транспорт или <code>VehicleNotFoundError</code></td></tr>
+            <tr><td><code>available_vehicles(client=None)</code></td><td>Список свободного транспорта; если передан клиент — только то, что он может взять</td></tr>
+            <tr><td><code>start_rental(client, vehicle_id)</code></td><td>Проверки строго по порядку: нет такого → <code>VehicleNotFoundError</code>; занят → <code>VehicleUnavailableError</code>; клиенту нельзя → <code>AccessDeniedError</code>. Иначе занять транспорт и вернуть новый <code>Rental</code></td></tr>
+            <tr><td><code>finish_rental(rental, minutes, distance_km)</code></td><td>Уже завершена → <code>RentalError</code>; <code>minutes &lt;= 0</code> → <code>ValueError</code>. Посчитать стоимость (округлить до копеек), вернуть транспорт, списать деньги с клиента, закрыть аренду. Вернуть стоимость</td></tr>
+            <tr><td><code>total_revenue()</code></td><td>Сумма по завершённым арендам</td></tr>
+            <tr><td><code>revenue_by_kind()</code></td><td>Словарь <code>{"car": 1220, "bike": 30, ...}</code> — только виды, по которым были завершённые поездки</td></tr>
+          </tbody>
+        </table>
+
+        <div class="card bonus">
+          <p><strong>Главное ограничение.</strong> Внутри <code>RentalService</code> запрещено проверять тип транспорта: никаких <code>isinstance</code>, <code>type(...)</code>, <code>if v.kind == "car"</code>, никаких упоминаний <code>Bike</code>/<code>ElectricScooter</code>/<code>Car</code>. Тест проверяет это по исходному коду. Он также добавляет в сервис новый тип транспорта, о котором ваш код ничего не знает, и проверяет, что всё работает.</p>
+        </div>
+
+        <h4>Пример сценария для блока <code>__main__</code></h4>
+        <pre><code>service = RentalService()
+service.add_vehicle(Car(<span class="str">"C-1"</span>, <span class="str">"Kia Rio"</span>, 12))
+service.add_vehicle(ElectricScooter(<span class="str">"S-1"</span>, <span class="str">"Ninebot"</span>, 7))
+
+anna = Client(<span class="str">"Аня"</span>, 25, has_license=<span class="kw">True</span>, balance=2000)
+petya = Client(<span class="str">"Петя"</span>, 19, balance=100)
+
+<span class="kw">try</span>:
+    service.start_rental(petya, <span class="str">"C-1"</span>)
+<span class="kw">except</span> AccessDeniedError <span class="kw">as</span> e:
+    print(<span class="str">"Отказ:"</span>, e)
+
+ride = service.start_rental(petya, <span class="str">"S-1"</span>)
+print(<span class="str">"Самокат:"</span>, service.finish_rental(ride, 20, 4), <span class="str">"₽, баланс Пети:"</span>, petya.balance)  <span class="cm"># 190 ₽, -90</span>
+
+ride = service.start_rental(anna, <span class="str">"C-1"</span>)
+service.finish_rental(ride, 60, 30)
+print(service.revenue_by_kind())  <span class="cm"># {'scooter': 190, 'car': 1220}</span></code></pre>
+      </article>
+    </section>
+
+    <section id="stage5">
+      <h2>Этап 5*. Бонус для быстрых</h2>
+      <article class="card bonus">
+        <div class="meta"><span class="pill hard">по желанию</span><span class="pill">без автотестов — показать преподавателю</span></div>
+        <ol>
+          <li><strong>Электромобиль.</strong> <code>ElectricCar</code>: правила допуска как у машины, но вместо 10 ₽/км — заряд, как у самоката. Как сделать это без копирования кода? Попробуйте вынести батарею в отдельный класс-примесь <code>BatteryMixin</code> и посмотрите на <code>ElectricCar.__mro__</code>.</li>
+          <li><strong>Промокоды.</strong> Иерархия <code>Promo</code> → <code>PercentPromo(10)</code>, <code>FixedPromo(100)</code>, <code>FirstRidePromo()</code> с методом <code>apply(cost, client) -&gt; float</code>. <code>finish_rental(..., promo=None)</code> применяет скидку, не зная её типа. Это снова полиморфизм, но уже на другой иерархии.</li>
+          <li><strong>Сравнение.</strong> Реализуйте <code>__lt__</code> у <code>Vehicle</code> по цене за минуту, чтобы <code>sorted(service.available_vehicles(client))</code> выдавал транспорт от дешёвого к дорогому.</li>
+        </ol>
+      </article>
+    </section>
+
+    <section id="criteria">
+      <h2>Критерии оценки</h2>
+      <table>
+        <thead><tr><th>Критерий</th><th>Баллы</th></tr></thead>
+        <tbody>
+          <tr><td>Этап 1 — тесты пройдены, состояние защищено свойствами</td><td>3</td></tr>
+          <tr><td>Этап 2 — наследники через <code>super()</code>, константы тарифов вынесены</td><td>2</td></tr>
+          <tr><td>Этап 3 — расчёт и допуск переопределены, без дублирования проверок родителя</td><td>2</td></tr>
+          <tr><td>Этап 4 — сервис работает, тест на полиморфизм пройден</td><td>2</td></tr>
+          <tr><td>Демо-сценарий в <code>__main__</code>, читаемый код, осмысленные сообщения ошибок</td><td>1</td></tr>
+          <tr><td>Бонус (любой пункт)</td><td>+1</td></tr>
+        </tbody>
+      </table>
+      <p>При защите преподаватель может попросить объяснить:</p>
+      <ul class="checklist">
+        <li>где в вашем коде инкапсуляция и что сломалось бы без неё;</li>
+        <li>зачем <code>super()</code> в <code>finish_rent</code> самоката и что будет, если его убрать;</li>
+        <li>почему <code>RentalService</code> не пришлось менять, когда в тесте появился новый вид транспорта;</li>
+        <li>почему <code>Vehicle</code> — абстрактный класс.</li>
+      </ul>
+    </section>
+
+    <section id="hints">
+      <h2>Подсказки</h2>
+      <div class="card">
+        <h3>Свойство только для чтения</h3>
+        <pre><code><span class="kw">class</span> <span class="fn">Thing</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, size):
+        self._size = size        <span class="cm"># «защищённый» атрибут — соглашение: снаружи не трогаем</span>
+
+    <span class="kw">@property</span>
+    <span class="kw">def</span> <span class="fn">size</span>(self):
+        <span class="kw">return</span> self._size       <span class="cm"># setter не объявлен → присвоение даст AttributeError</span></code></pre>
+      </div>
+      <div class="card">
+        <h3>Свойство с проверкой при записи</h3>
+        <pre><code>    <span class="kw">@size.setter</span>
+    <span class="kw">def</span> <span class="fn">size</span>(self, value):
+        <span class="kw">if</span> value &lt;= 0:
+            <span class="kw">raise</span> ValueError(<span class="str">"size должен быть положительным"</span>)
+        self._size = value</code></pre>
+        <p>Если в <code>__init__</code> написать <code>self.size = size</code> (без подчёркивания), проверка из setter сработает и при создании объекта.</p>
+      </div>
+      <div class="card">
+        <h3>Абстрактный класс</h3>
+        <pre><code><span class="kw">from</span> abc <span class="kw">import</span> ABC, abstractmethod
+
+<span class="kw">class</span> <span class="fn">Shape</span>(ABC):
+    <span class="kw">@abstractmethod</span>
+    <span class="kw">def</span> <span class="fn">area</span>(self):
+        ...</code></pre>
+      </div>
+      <div class="card">
+        <h3>Расширение метода родителя</h3>
+        <pre><code><span class="kw">def</span> <span class="fn">can_be_rented_by</span>(self, client):
+    <span class="kw">return</span> super().can_be_rented_by(client) <span class="kw">and</span> ...  <span class="cm"># своё условие</span></code></pre>
+      </div>
+      <div class="card warn">
+        <h3>Частые ошибки</h3>
+        <ul>
+          <li>Копирование всего <code>__init__</code> родителя в наследника вместо <code>super().__init__(...)</code>.</li>
+          <li>Цепочка <code>if/elif</code> по типу транспорта в сервисе. Это ровно то, что должен заменить полиморфизм.</li>
+          <li>Сервис напрямую меняет <code>vehicle._is_available</code> вместо вызова <code>start_rent()</code>.</li>
+          <li>Сравнение денег без округления: <code>0.1 + 0.2 != 0.3</code>. Используйте <code>round(cost, 2)</code>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      <p>Практика GoRent · Python 3 · Автопроверка: <code>python3 test_gorent.py</code></p>
+    </footer>
+  </main>
+</body>
+</html>

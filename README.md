@@ -23,9 +23,11 @@
 | [sql_group_by.html](./sql_group_by.html) | `GROUP BY`, агрегаты, `HAVING` | Практика с решениями |
 | [sql_sets_subqueries.html](./sql_sets_subqueries.html) | `UNION`, `INTERSECT`, `EXCEPT`, подзапросы, `EXISTS`, `IN`, MAX/MIN (SQLite) | Практика с решениями |
 | [sql_capstone.html](./sql_capstone.html) | Итог: SkillPoint — проектирование БД, индексы, 21 бизнес-отчёт (SQLite) | Самостоятельная работа |
+| [sql_sqlite_to_postgres.html](./sql_sqlite_to_postgres.html) | Миграция SQLite → PostgreSQL: аудит данных, схема, `\copy`, IDENTITY, диалекты SQL, psycopg | Практика с решениями (Docker) |
 | [pizza.html](./pizza.html) | Декомпозиция и сложная бизнес-логика (калькулятор доставки) | Задача на программирование |
 | [python_map.html](./python_map.html) | Функция `map`: синтаксис, варианты, итератор | Справка + мини-задания |
-| [oop-practice.html](./oop-practice.html) | ООП в Python: классы, методы, задания | Теория + практика |
+| [oop-practice.html](./oop-practice.html) | ООП в Python: классы, методы, 5 заданий на **2 пары** | Теория + практика; шаблон `oop_practice_skeleton.py` |
+| [oop_gorent.html](./oop_gorent.html) | GoRent: инкапсуляция, наследование, полиморфизм на одном проекте (2 пары) | Самостоятельная работа; автопроверка `test_gorent.py` |
 
 ## Рекомендуемый порядок по SQL
 
@@ -35,6 +37,7 @@
 4. **Ограничения в таблице** — [sql_check.html](./sql_check.html): правила `CHECK` (диапазоны, списки значений, связь полей) — удобно перед проектированием схемы.
 5. **Проектирование (ТЗ)** — [hr_platform_sql.html](./hr_platform_sql.html): схема БД по техническому заданию на сервис «Кадровый хаб».
 6. **Итоговая интеграция** — [sql_capstone.html](./sql_capstone.html): SkillPoint — своя модель, индексы и бизнес-отчёты по заявкам отделов.
+7. **Переход на PostgreSQL** — [sql_sqlite_to_postgres.html](./sql_sqlite_to_postgres.html): перенос базы «КофеТочки» из SQLite в PostgreSQL с чисткой данных и сверкой.
 
 Порядок можно менять: страницы по `WHERE`, `GROUP BY` и подзапросам дают готовые данные для SQL; [sql_check.html](./sql_check.html) — короткая справка; capstone — без готовой схемы.
 
@@ -58,6 +61,7 @@
 | Задача | Инструмент |
 |--------|------------|
 | SQL | [DB Browser for SQLite](https://sqlitebrowser.org/) или `sqlite3` |
+| PostgreSQL | Docker (`docker compose`), `psql`, Adminer; Python-драйвер `psycopg` |
 | ООП | Python 3, редактор или Jupyter |
 | Просмотр материалов | Любой современный браузер |
 
@@ -72,9 +76,13 @@ database_tasks/
 ├── sql_group_by.html
 ├── sql_sets_subqueries.html
 ├── sql_capstone.html
+├── sql_sqlite_to_postgres.html
 ├── pizza.html
 ├── python_map.html
-└── oop-practice.html
+├── oop-practice.html
+├── oop_practice_skeleton.py
+├── oop_gorent.html
+└── test_gorent.py
 ```
 
 ## Обратная связь
